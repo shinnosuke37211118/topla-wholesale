@@ -1,0 +1,211 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { createClient } from '../lib/supabase';
+
+const supabase = createClient(Astro.request, Astro.cookies);
+const { data: { user } } = await supabase.auth.getUser();
+
+const success = Astro.url.searchParams.get('success');
+const errorParam = Astro.url.searchParams.get('error');
+---
+
+<Layout title="カート" user={user}>
+  <div class="max-w-xl mx-auto px-4 py-10">
+    <h1 class="text-lg font-semibold mb-8">発注カート</h1>
+
+    {success && (
+      <div class="mb-6 p-6 bg-gray-50 border border-gray-200 rounded-xl">
+        <p class="text-sm font-semibold text-gray-800 mb-2">ご注文を受け付けました</p>
+        <p class="text-xs text-gray-500 leading-6">
+          在庫と生体の状態を確認後、担当者より<strong class="text-gray-700">確定金額と振込先</strong>をご案内いたします。<br />
+          今しばらくお待ちください。
+        </p>
+        <a href="/dashboard" class="inline-block mt-4 text-xs text-black underline underline-offset-2 hover:text-gray-600">商品一覧へ戻る</a>
+      </div>
+    )}
+
+    {errorParam && (
+      <div class="mb-6 p-4 bg-red-50 border border-red-100 rounded-xl text-xs text-red-600">
+        {errorParam}
+      </div>
+    )}
+
+    <div id="empty-cart" class="hidden bg-white border border-gray-100 rounded-xl p-16 text-center">
+      <p class="text-sm text-gray-400 mb-4">カートに商品がありません</p>
+      <a href="/dashboard" class="text-xs text-black underline underline-offset-2">商品一覧へ</a>
+    </div>
+
+    <div id="cart-content" class="hidden space-y-4">
+      <!-- Cart items -->
+      <div class="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-gray-50">
+          <p class="text-xs text-gray-400 font-medium uppercase tracking-wide">注文商品</p>
+        </div>
+        <div id="cart-items"></div>
+      </div>
+
+      <!-- Summary -->
+      <div class="bg-white border border-gray-100 rounded-xl shadow-sm p-5">
+        <div class="space-y-2">
+          <div class="flex justify-between text-sm">
+            <span class="text-gray-500">合計数量</span>
+            <span id="total-qty" class="font-medium"></span>
+          </div>
+          <div class="flex justify-between text-sm border-t border-gray-50 pt-2">
+            <span class="text-gray-500">合計金額（税別）</span>
+            <span id="total-price" class="font-semibold"></span>
+          </div>
+        </div>
+        <div id="moq-warning" class="hidden mt-3 p-3 bg-amber-50 rounded-lg border border-amber-100">
+          <p class="text-xs text-amber-700">最小注文数量（MOQ）は 20匹 からです。あと <span id="moq-remaining"></span>匹 必要です。</p>
+        </div>
+      </div>
+
+      <!-- Payment info -->
+      <div class="bg-gray-50 border border-gray-100 rounded-xl p-5">
+        <p class="text-xs font-medium text-gray-600 mb-1">発注後の流れ</p>
+        <p class="text-xs text-gray-400 leading-5">
+          発注依頼の送信後、担当者が在庫・生体の状態を確認いたします。<br />
+          確認完了後、<strong class="text-gray-600">確定金額と振込先</strong>をメールにてご案内します。
+        </p>
+      </div>
+
+      <!-- Submit button -->
+      <button
+        id="submit-order"
+        class="w-full bg-black text-white py-3.5 rounded-xl text-sm font-medium hover:bg-gray-800 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+        disabled
+      >
+        発注依頼を送信する
+      </button>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  interface CartItem {
+    id: string;
+    name: string;
+    price: number;
+    quantity: number;
+  }
+
+  const MOQ = 20;
+
+  function getCart(): CartItem[] {
+    return JSON.parse(localStorage.getItem('topla_cart') || '[]');
+  }
+
+  function saveCart(cart: CartItem[]) {
+    localStorage.setItem('topla_cart', JSON.stringify(cart));
+  }
+
+  function render() {
+    const cart = getCart();
+    const emptyEl = document.getElementById('empty-cart')!;
+    const contentEl = document.getElementById('cart-content')!;
+    const itemsEl = document.getElementById('cart-items')!;
+    const totalQtyEl = document.getElementById('total-qty')!;
+    const totalPriceEl = document.getElementById('total-price')!;
+    const moqWarning = document.getElementById('moq-warning')!;
+    const moqRemaining = document.getElementById('moq-remaining')!;
+    const submitBtn = document.getElementById('submit-order') as HTMLButtonElement;
+
+    if (cart.length === 0) {
+      emptyEl.classList.remove('hidden');
+      contentEl.classList.add('hidden');
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+    contentEl.classList.remove('hidden');
+
+    const totalQty = cart.reduce((s, i) => s + i.quantity, 0);
+    const totalPrice = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+
+    itemsEl.innerHTML = cart.map((item, idx) => `
+      <div class="flex items-center gap-4 px-5 py-4 ${idx < cart.length - 1 ? 'border-b border-gray-50' : ''}">
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-medium truncate">${item.name}</p>
+          <p class="text-xs text-gray-400 mt-0.5">¥${item.price.toLocaleString()} / 匹</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            onclick="changeQty(${idx}, -1)"
+            class="w-6 h-6 rounded-full border border-gray-200 text-xs hover:bg-gray-50 flex items-center justify-center transition-colors"
+          >−</button>
+          <span class="text-sm font-medium w-7 text-center">${item.quantity}</span>
+          <button
+            onclick="changeQty(${idx}, 1)"
+            class="w-6 h-6 rounded-full border border-gray-200 text-xs hover:bg-gray-50 flex items-center justify-center transition-colors"
+          >+</button>
+        </div>
+        <p class="text-sm font-medium w-20 text-right shrink-0">¥${(item.price * item.quantity).toLocaleString()}</p>
+        <button
+          onclick="removeItem(${idx})"
+          class="text-gray-300 hover:text-gray-500 transition-colors text-xs shrink-0"
+          aria-label="削除"
+        >✕</button>
+      </div>
+    `).join('');
+
+    totalQtyEl.textContent = `${totalQty} 匹`;
+    totalPriceEl.textContent = `¥${totalPrice.toLocaleString()}`;
+
+    if (totalQty < MOQ) {
+      moqWarning.classList.remove('hidden');
+      moqRemaining.textContent = String(MOQ - totalQty);
+      submitBtn.disabled = true;
+    } else {
+      moqWarning.classList.add('hidden');
+      submitBtn.disabled = false;
+    }
+  }
+
+  (window as any).changeQty = (idx: number, delta: number) => {
+    const cart = getCart();
+    cart[idx].quantity = Math.max(1, cart[idx].quantity + delta);
+    saveCart(cart);
+    render();
+  };
+
+  (window as any).removeItem = (idx: number) => {
+    const cart = getCart();
+    cart.splice(idx, 1);
+    saveCart(cart);
+    render();
+  };
+
+  document.getElementById('submit-order')?.addEventListener('click', async () => {
+    const cart = getCart();
+    const totalQty = cart.reduce((s, i) => s + i.quantity, 0);
+    if (totalQty < MOQ) return;
+
+    const totalAmount = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+    const btn = document.getElementById('submit-order') as HTMLButtonElement;
+    btn.disabled = true;
+    btn.textContent = '送信中...';
+
+    try {
+      const res = await fetch('/api/orders/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: cart, totalAmount }),
+      });
+
+      if (res.ok) {
+        localStorage.removeItem('topla_cart');
+        window.location.href = '/cart?success=1';
+      } else {
+        const data = await res.json();
+        const msg = encodeURIComponent(data.error ?? '発注に失敗しました。もう一度お試しください。');
+        window.location.href = `/cart?error=${msg}`;
+      }
+    } catch {
+      btn.disabled = false;
+      btn.textContent = '発注依頼を送信する（銀行振込）';
+    }
+  });
+
+  render();
+</script>

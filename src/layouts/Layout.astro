@@ -1,0 +1,62 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  user?: { email?: string } | null;
+  showNav?: boolean;
+}
+
+const { title, user = null, showNav = true } = Astro.props;
+---
+
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} | TOPLA Wholesale</title>
+  </head>
+  <body class="bg-gray-50 text-gray-800 font-sans antialiased min-h-screen">
+    {showNav && (
+      <header class="bg-white border-b border-gray-100 sticky top-0 z-10">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+          <a href="/" class="text-xl font-bold tracking-wider">
+            TOPLA <span class="text-gray-400 font-light">WHOLESALE</span>
+          </a>
+          <nav class="flex items-center gap-6">
+            {user ? (
+              <>
+                <a href="/dashboard" class="text-sm text-gray-500 hover:text-black transition-colors">商品一覧</a>
+                <a href="/cart" class="text-sm text-gray-500 hover:text-black transition-colors flex items-center gap-1">
+                  カート
+                  <span id="nav-cart-count" class="text-xs bg-gray-900 text-white rounded-full w-5 h-5 flex items-center justify-center leading-none">0</span>
+                </a>
+                <form action="/api/auth/logout" method="POST">
+                  <button type="submit" class="text-sm text-gray-400 hover:text-black transition-colors">ログアウト</button>
+                </form>
+              </>
+            ) : (
+              <a href="/login" class="text-sm text-gray-500 hover:text-black transition-colors">ログイン</a>
+            )}
+          </nav>
+        </div>
+      </header>
+    )}
+    <main>
+      <slot />
+    </main>
+  </body>
+</html>
+
+{user && (
+  <script>
+    function updateNavCart() {
+      const cart = JSON.parse(localStorage.getItem('topla_cart') || '[]');
+      const total = cart.reduce((s: number, i: { quantity: number }) => s + i.quantity, 0);
+      const el = document.getElementById('nav-cart-count');
+      if (el) el.textContent = String(total);
+    }
+    updateNavCart();
+    window.addEventListener('storage', updateNavCart);
+  </script>
+)}

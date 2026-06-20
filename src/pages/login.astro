@@ -1,0 +1,59 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const error = Astro.url.searchParams.get('error');
+---
+
+<Layout title="ログイン" showNav={false}>
+  <div class="min-h-screen flex items-center justify-center px-4">
+    <div class="w-full max-w-sm">
+      <a href="/" class="block text-center text-xl font-bold tracking-wider mb-10">
+        TOPLA <span class="text-gray-400 font-light">WHOLESALE</span>
+      </a>
+
+      <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-8">
+        <h1 class="text-base font-semibold mb-6 text-center">ログイン</h1>
+
+        {error && (
+          <div class="mb-4 p-3 bg-red-50 border border-red-100 rounded-lg text-xs text-red-600">
+            {error}
+          </div>
+        )}
+
+        <form action="/api/auth/login" method="POST" class="space-y-4">
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">メールアドレス</label>
+            <input
+              type="email"
+              name="email"
+              required
+              autocomplete="email"
+              class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-transparent transition"
+            />
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">パスワード</label>
+            <input
+              type="password"
+              name="password"
+              required
+              autocomplete="current-password"
+              class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-transparent transition"
+            />
+          </div>
+          <button
+            type="submit"
+            class="w-full bg-black text-white py-2.5 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors"
+          >
+            ログイン
+          </button>
+        </form>
+      </div>
+
+      <p class="text-center text-xs text-gray-400 mt-6">
+        アカウントをお持ちでない方は
+        <a href="/register" class="text-gray-700 underline underline-offset-2 hover:text-black">新規申請</a>
+      </p>
+    </div>
+  </div>
+</Layout>

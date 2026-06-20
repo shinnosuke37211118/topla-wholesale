@@ -1,0 +1,101 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const error = Astro.url.searchParams.get('error');
+
+const inputClass = "w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-gray-200 focus:border-transparent transition";
+---
+
+<Layout title="新規取引申請" showNav={false}>
+  <div class="min-h-screen flex items-center justify-center px-4 py-12">
+    <div class="w-full max-w-md">
+      <a href="/" class="block text-center text-xl font-bold tracking-wider mb-10">
+        TOPLA <span class="text-gray-400 font-light">WHOLESALE</span>
+      </a>
+
+      <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-8">
+        <h1 class="text-base font-semibold mb-1 text-center">新規取引申請</h1>
+        <p class="text-center text-xs text-gray-400 mb-6">審査後、メールにてご連絡いたします</p>
+
+        {error && (
+          <div class="mb-5 p-3 bg-red-50 border border-red-100 rounded-lg text-xs text-red-600">
+            {error}
+          </div>
+        )}
+
+        <form action="/api/auth/register" method="POST" class="space-y-4">
+
+          <!-- 店舗情報 -->
+          <p class="text-xs font-medium text-gray-400 uppercase tracking-wide pt-1">店舗情報</p>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">店舗名 <span class="text-red-400">*</span></label>
+            <input type="text" name="shop_name" required placeholder="例: 熱帯魚 山田屋" class={inputClass} />
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">担当者名 <span class="text-red-400">*</span></label>
+            <input type="text" name="contact_name" required placeholder="例: 山田 太郎" class={inputClass} />
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">電話番号 <span class="text-red-400">*</span></label>
+            <input type="tel" name="phone" required placeholder="例: 090-1234-5678" class={inputClass} />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-1">
+              <label class="block text-xs text-gray-500 mb-1.5">郵便番号 <span class="text-red-400">*</span></label>
+              <input type="text" name="postal_code" required placeholder="123-4567" maxlength="8" class={inputClass} />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-gray-500 mb-1.5">住所 <span class="text-red-400">*</span></label>
+              <input type="text" name="address" required placeholder="都道府県・市区町村・番地" class={inputClass} />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">
+              ウェブサイト・SNS
+              <span class="text-gray-300 ml-1">（任意）</span>
+            </label>
+            <input type="url" name="website_url" placeholder="https://example.com" class={inputClass} />
+          </div>
+
+          <!-- アカウント情報 -->
+          <p class="text-xs font-medium text-gray-400 uppercase tracking-wide pt-2">アカウント情報</p>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">メールアドレス <span class="text-red-400">*</span></label>
+            <input type="email" name="email" required autocomplete="email" class={inputClass} />
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-500 mb-1.5">パスワード <span class="text-red-400">*</span></label>
+            <input
+              type="password"
+              name="password"
+              required
+              minlength="8"
+              placeholder="8文字以上"
+              autocomplete="new-password"
+              class={inputClass}
+            />
+          </div>
+
+          <button
+            type="submit"
+            class="w-full bg-black text-white py-2.5 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors mt-2"
+          >
+            申請する
+          </button>
+        </form>
+      </div>
+
+      <p class="text-center text-xs text-gray-400 mt-6">
+        すでにアカウントをお持ちの方は
+        <a href="/login" class="text-gray-700 underline underline-offset-2 hover:text-black">ログイン</a>
+      </p>
+    </div>
+  </div>
+</Layout>

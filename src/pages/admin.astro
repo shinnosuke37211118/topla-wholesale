@@ -1,0 +1,231 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { createClient, createAdminClient } from '../lib/supabase';
+
+const supabase = createClient(Astro.request, Astro.cookies);
+const { data: { user } } = await supabase.auth.getUser();
+
+const admin = createAdminClient();
+
+// Pending user profiles
+const { data: pendingProfiles } = await admin
+  .from('profiles')
+  .select('id, shop_name, contact_name, email, phone, postal_code, address, website_url, created_at')
+  .eq('status', 'pending')
+  .order('created_at', { ascending: true });
+
+// Pending orders (stock not yet confirmed)
+const { data: pendingOrders } = await admin
+  .from('orders')
+  .select('id, user_id, items_json, total_amount, created_at')
+  .eq('status', 'pending')
+  .order('created_at', { ascending: false });
+
+// Fetch profiles for each order user
+const orderUserIds = [...new Set((pendingOrders ?? []).map(o => o.user_id).filter(Boolean))];
+const { data: orderProfiles } = orderUserIds.length > 0
+  ? await admin.from('profiles').select('id, shop_name, email').in('id', orderUserIds)
+  : { data: [] };
+
+const profileMap = Object.fromEntries((orderProfiles ?? []).map(p => [p.id, p]));
+
+const flash = Astro.url.searchParams.get('success');
+const flashError = Astro.url.searchParams.get('error');
+
+type OrderItem = { name: string; quantity: number };
+function summarizeItems(items: OrderItem[]): string {
+  if (!Array.isArray(items) || items.length === 0) return '—';
+  const parts = items.map(i => `${i.name}×${i.quantity}`);
+  const totalQty = items.reduce((s, i) => s + i.quantity, 0);
+  return `${parts.join('、')}（計${totalQty}匹）`;
+}
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('ja-JP', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+---
+
+<Layout title="管理者ダッシュボード" user={user}>
+  <div class="max-w-6xl mx-auto px-4 py-10">
+
+    <div class="flex items-center justify-between mb-8">
+      <div>
+        <p class="text-xs text-gray-400 uppercase tracking-widest mb-0.5">Admin</p>
+        <h1 class="text-lg font-semibold">管理者ダッシュボード</h1>
+      </div>
+    </div>
+
+    {flash && (
+      <div class="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700">
+        {flash === 'approved' && '✓ ユーザーを承認しました'}
+        {flash === 'stock_confirmed' && '✓ 在庫確認済みにしました'}
+      </div>
+    )}
+    {flashError && (
+      <div class="mb-6 p-4 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600">
+        {flashError}
+      </div>
+    )}
+
+    <!-- Section 1: Pending Users -->
+    <section class="mb-10">
+      <div class="flex items-center gap-2 mb-4">
+        <h2 class="text-sm font-semibold">審査待ちユーザー</h2>
+        <span class="text-xs bg-amber-100 text-amber-700 rounded-full px-2 py-0.5">
+          {pendingProfiles?.length ?? 0} 件
+        </span>
+      </div>
+
+      {pendingProfiles && pendingProfiles.length > 0 ? (
+        <div class="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-gray-50 text-xs text-gray-400 uppercase tracking-wide">
+                  <th class="text-left px-5 py-3 font-medium">店舗名</th>
+                  <th class="text-left px-5 py-3 font-medium">担当者</th>
+                  <th class="text-left px-5 py-3 font-medium">メール</th>
+                  <th class="text-left px-5 py-3 font-medium">電話</th>
+                  <th class="text-left px-5 py-3 font-medium">住所</th>
+                  <th class="text-left px-5 py-3 font-medium">申請日</th>
+                  <th class="px-5 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingProfiles.map((p, idx) => (
+                  <tr class={`border-t border-gray-50 hover:bg-gray-50/50 transition-colors ${idx % 2 === 0 ? '' : 'bg-gray-50/30'}`}>
+                    <td class="px-5 py-4">
+                      <p class="font-medium text-gray-800">{p.shop_name}</p>
+                      {p.website_url && (
+                        <a href={p.website_url} target="_blank" rel="noopener" class="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2 truncate block max-w-40">
+                          {p.website_url}
+                        </a>
+                      )}
+                    </td>
+                    <td class="px-5 py-4 text-gray-600">{p.contact_name}</td>
+                    <td class="px-5 py-4 text-gray-600">
+                      <a href={`mailto:${p.email}`} class="hover:text-black">{p.email}</a>
+                    </td>
+                    <td class="px-5 py-4 text-gray-600 whitespace-nowrap">{p.phone}</td>
+                    <td class="px-5 py-4 text-gray-600 text-xs">
+                      <span class="text-gray-400">〒{p.postal_code}</span><br />
+                      {p.address}
+                    </td>
+                    <td class="px-5 py-4 text-xs text-gray-400 whitespace-nowrap">{fmtDate(p.created_at)}</td>
+                    <td class="px-5 py-4 text-right">
+                      <form action="/api/admin/approve-user" method="POST">
+                        <input type="hidden" name="userId" value={p.id} />
+                        <button
+                          type="submit"
+                          class="confirm-btn text-xs bg-black text-white px-3.5 py-1.5 rounded-lg hover:bg-gray-800 active:scale-95 transition-all whitespace-nowrap"
+                          data-confirm="このユーザーを承認しますか？"
+                        >
+                          承認する
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div class="bg-white border border-gray-100 rounded-xl p-10 text-center text-sm text-gray-400">
+          審査待ちのユーザーはいません
+        </div>
+      )}
+    </section>
+
+    <!-- Section 2: Pending Orders -->
+    <section>
+      <div class="flex items-center gap-2 mb-4">
+        <h2 class="text-sm font-semibold">新規注文（在庫確認待ち）</h2>
+        <span class="text-xs bg-blue-100 text-blue-700 rounded-full px-2 py-0.5">
+          {pendingOrders?.length ?? 0} 件
+        </span>
+      </div>
+
+      {pendingOrders && pendingOrders.length > 0 ? (
+        <div class="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-gray-50 text-xs text-gray-400 uppercase tracking-wide">
+                  <th class="text-left px-5 py-3 font-medium">注文ID</th>
+                  <th class="text-left px-5 py-3 font-medium">店舗名</th>
+                  <th class="text-left px-5 py-3 font-medium">内容</th>
+                  <th class="text-left px-5 py-3 font-medium">合計金額</th>
+                  <th class="text-left px-5 py-3 font-medium">注文日</th>
+                  <th class="px-5 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingOrders.map((order, idx) => {
+                  const profile = profileMap[order.user_id];
+                  const items: OrderItem[] = Array.isArray(order.items_json) ? order.items_json : [];
+                  return (
+                    <tr class={`border-t border-gray-50 hover:bg-gray-50/50 transition-colors ${idx % 2 === 0 ? '' : 'bg-gray-50/30'}`}>
+                      <td class="px-5 py-4">
+                        <span class="font-mono text-xs text-gray-500 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded">
+                          #{order.id.slice(0, 8)}
+                        </span>
+                      </td>
+                      <td class="px-5 py-4">
+                        {profile ? (
+                          <div>
+                            <p class="font-medium text-gray-800">{profile.shop_name}</p>
+                            <p class="text-xs text-gray-400">{profile.email}</p>
+                          </div>
+                        ) : (
+                          <span class="text-gray-400 text-xs">—</span>
+                        )}
+                      </td>
+                      <td class="px-5 py-4 text-xs text-gray-600 max-w-xs">
+                        {summarizeItems(items)}
+                      </td>
+                      <td class="px-5 py-4 font-semibold whitespace-nowrap">
+                        ¥{order.total_amount.toLocaleString()}
+                      </td>
+                      <td class="px-5 py-4 text-xs text-gray-400 whitespace-nowrap">
+                        {fmtDate(order.created_at)}
+                      </td>
+                      <td class="px-5 py-4 text-right">
+                        <form action="/api/admin/confirm-stock" method="POST">
+                          <input type="hidden" name="orderId" value={order.id} />
+                          <button
+                            type="submit"
+                            class="confirm-btn text-xs bg-gray-900 text-white px-3.5 py-1.5 rounded-lg hover:bg-gray-700 active:scale-95 transition-all whitespace-nowrap"
+                            data-confirm="在庫確認済みにしますか？"
+                          >
+                            在庫確認済み
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div class="bg-white border border-gray-100 rounded-xl p-10 text-center text-sm text-gray-400">
+          在庫確認待ちの注文はありません
+        </div>
+      )}
+    </section>
+  </div>
+</Layout>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.confirm-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const msg = btn.dataset.confirm ?? '実行しますか？';
+      if (!window.confirm(msg)) e.preventDefault();
+    });
+  });
+</script>

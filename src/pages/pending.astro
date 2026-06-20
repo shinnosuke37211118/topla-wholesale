@@ -1,0 +1,32 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="審査中" showNav={false}>
+  <div class="min-h-screen flex items-center justify-center px-4">
+    <div class="w-full max-w-sm text-center">
+      <a href="/" class="block text-xl font-bold tracking-wider mb-12">
+        TOPLA <span class="text-gray-400 font-light">WHOLESALE</span>
+      </a>
+
+      <div class="bg-white border border-gray-100 rounded-2xl shadow-sm p-10">
+        <div class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-5">
+          <svg class="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+          </svg>
+        </div>
+        <h1 class="text-base font-semibold mb-2">申請を受け付けました</h1>
+        <p class="text-xs text-gray-400 leading-6 mb-8">
+          現在、担当者が内容を確認しております。<br />
+          審査完了後、ご登録のメールアドレスへ<br />
+          ご連絡いたします。
+        </p>
+        <form action="/api/auth/logout" method="POST">
+          <button type="submit" class="text-xs text-gray-400 underline underline-offset-2 hover:text-gray-600 transition-colors">
+            ログアウト
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</Layout>
